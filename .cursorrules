@@ -1,0 +1,104 @@
+# Cursor Rules — PawSource
+
+## You are working on
+PawSource: a cross-border pet food marketplace (US buyers, Chinese suppliers).
+Monorepo with NestJS microservices, Next.js frontend, Prisma ORM, Stripe payments.
+
+## Always read first
+Before writing any code, check these files for context:
+- `CLAUDE.md` — full project rules (tech stack, conventions, forbidden patterns)
+- `CONVENTIONS.md` — architecture patterns and domain glossary
+- `packages/types/src/` — shared type definitions
+- `docs/adr/` — past architecture decisions
+
+## Code style
+- TypeScript strict mode, no `any`
+- NestJS for backend services (controllers → services → repositories)
+- Prisma for all database access (never raw SQL in service code)
+- Zod for runtime validation (DTOs use class-validator for NestJS, zod for frontend)
+- Pino for structured logging (never console.log)
+- All API responses use `{ success, data, error }` envelope
+
+## When creating a new file
+1. Check if a similar file already exists — extend it, don't duplicate
+2. Use the correct naming: `kebab-case.ts` for files, `PascalCase` for classes
+3. Add the file's barrel export to the nearest `index.ts`
+4. If it's a shared type, put it in `packages/types/src/`, not locally
+5. If it's a utility, check `packages/utils/src/` first
+
+## When creating a new API endpoint
+1. Define the DTO in the service's `dto/` folder using class-validator
+2. Add response types to `@pawsource/types`
+3. Controller handles HTTP concerns only (parsing, auth, response formatting)
+4. Service contains business logic
+5. Repository handles database access
+6. Add a test file next to the source file
+7. Update the OpenAPI spec
+
+## When modifying the database
+1. Update `packages/db/prisma/schema.prisma`
+2. Run `pnpm db:migrate:dev --name descriptive-name`
+3. Never edit existing migration files
+4. Update `@pawsource/types` if the change affects API contracts
+
+## Import order (enforced by eslint-plugin-import)
+```typescript
+// 1. Node built-ins
+import { randomUUID } from 'crypto';
+
+// 2. External packages
+import { Injectable } from '@nestjs/common';
+import Stripe from 'stripe';
+
+// 3. Monorepo packages
+import { Order, OrderStatus } from '@pawsource/types';
+import { NotFoundError } from '@pawsource/utils';
+import { PrismaService } from '@pawsource/db';
+
+// 4. Local imports (relative paths)
+import { CreateOrderDto } from './dto/create-order.dto';
+import { OrderRepository } from './order.repository';
+```
+
+## Testing patterns
+```typescript
+// Use descriptive test names
+describe('OrderService', () => {
+  describe('createOrder', () => {
+    it('should create order with PLACED status and return order ID', async () => {
+      // Arrange — set up test data with factory functions
+      // Act — call the method
+      // Assert — check results
+    });
+
+    it('should throw VALIDATION_ERROR when cart is empty', async () => {
+      // ...
+    });
+  });
+});
+```
+
+## Error handling pattern
+```typescript
+// In services — throw typed errors
+import { NotFoundError, ConflictError } from '@pawsource/utils';
+
+async cancelOrder(orderId: string): Promise<Order> {
+  const order = await this.orderRepo.findById(orderId);
+  if (!order) {
+    throw new NotFoundError('ORDER_NOT_FOUND', `Order ${orderId} not found`);
+  }
+  if (!order.isCancellable()) {
+    throw new ConflictError('ORDER_NOT_CANCELLABLE', `Order is in ${order.status} state`);
+  }
+  return this.orderRepo.update(orderId, { status: OrderStatus.CANCELLED });
+}
+```
+
+## Common mistakes to avoid
+- Don't create new utility functions without checking @pawsource/utils
+- Don't define types locally that should be shared across services
+- Don't skip the repository layer and use Prisma directly in services
+- Don't return raw Prisma objects from APIs — map to response types
+- Don't forget to add `@Auth()` and `@Roles()` decorators on new endpoints
+- Don't hardcode supplier_id — use the auth context even in MVP

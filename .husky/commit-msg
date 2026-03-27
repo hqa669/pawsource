@@ -1,0 +1,6 @@
+#!/bin/sh
+
+# Commit message hook: enforces Conventional Commits format
+# Valid prefixes: feat:, fix:, chore:, docs:, refactor:, test:, ci:, perf:
+
+npx --no -- commitlint --edit "$1"

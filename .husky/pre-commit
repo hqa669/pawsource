@@ -1,0 +1,6 @@
+#!/bin/sh
+
+# Pre-commit hook: runs lint-staged on all staged files
+# This catches AI-generated code that breaks conventions BEFORE it enters the repo
+
+npx lint-staged
